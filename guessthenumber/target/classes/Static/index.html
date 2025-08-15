@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guess the Number</title>
+    <style>
+        :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --accent:#22c55e; --warn:#ef4444; --btn:#2563eb; }
+        *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Inter,sans-serif}
+        body{margin:0; background:linear-gradient(180deg,#0b1022,#0f172a 30%,#0b1022); color:#e5e7eb; min-height:100vh; display:flex; align-items:center; justify-content:center;}
+        .wrap{width:100%; max-width:780px; padding:24px}
+        .card{background:rgba(17,24,39,.85); border:1px solid rgba(255,255,255,.06); border-radius:18px; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden}
+        header{padding:20px 24px; border-bottom:1px solid rgba(255,255,255,.06); display:flex; align-items:center; gap:12px}
+        .badge{font-size:12px; padding:4px 10px; border-radius:999px; background:rgba(34,197,94,.15); color:#86efac; border:1px solid rgba(34,197,94,.35)}
+        h1{font-size:22px; margin:0}
+        main{padding:24px; display:grid; gap:18px}
+        .row{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+        input[type=number], select{background:#0b1220; border:1px solid rgba(255,255,255,.08); color:#e5e7eb; padding:10px 12px; border-radius:10px; outline:none}
+        input[type=number]{width:140px}
+        button{background:var(--btn); color:#fff; border:none; padding:10px 14px; border-radius:10px; cursor:pointer; transition:.15s; font-weight:600}
+        button:hover{filter:brightness(1.1)}
+        button.secondary{background:#334155}
+        button.success{background:#16a34a}
+        button.warn{background:#dc2626}
+        button:disabled{opacity:.55; cursor:not-allowed}
+        .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+        .stat{background:#0b1220; border:1px solid rgba(255,255,255,.06); border-radius:12px; padding:12px}
+        .stat .label{font-size:12px; color:var(--muted)}
+        .stat .val{font-size:20px; font-weight:800}
+        .msg{padding:12px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.08); background:#0b1220;}
+        .msg.good{border-color:rgba(34,197,94,.35)}
+        .msg.bad{border-color:rgba(239,68,68,.35)}
+        footer{padding:18px 24px; border-top:1px solid rgba(255,255,255,.06); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap}
+        small{color:var(--muted)}
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="card">
+        <header>
+            <span class="badge">Spring Boot API</span>
+            <h1>🎯 Guess the Number</h1>
+        </header>
+        <main>
+            <div class="row">
+                <label for="attempts">Max attempts:</label>
+                <select id="attempts">
+                    <option value="5" selected>5</option>
+                    <option value="7">7</option>
+                    <option value="10">10</option>
+                </select>
+                <button id="btnStart">Start Game</button>
+                <button id="btnNext" class="secondary">Next Round</button>
+                <button id="btnReset" class="warn">Reset</button>
+            </div>
+
+            <div class="row">
+                <input id="guessInput" type="number" placeholder="Enter 1–100" min="1" max="100" />
+                <button id="btnGuess" class="success">Guess</button>
+            </div>
+
+            <div id="message" class="msg">Click <b>Start Game</b> to begin.</div>
+
+            <div class="grid">
+                <div class="stat"><div class="label">Round</div><div id="round" class="val">–</div></div>
+                <div class="stat"><div class="label">Score</div><div id="score" class="val">–</div></div>
+                <div class="stat"><div class="label">Attempts Left</div><div id="attemptsLeft" class="val">–</div></div>
+            </div>
+        </main>
+        <footer>
+            <small>API base: <code id="apiBaseLabel">/api/game</code></small>
+            <small>Tip: higher/lower hints guide you; points scale with remaining attempts.</small>
+        </footer>
+    </div>
+</div>
+
+<script>
+    // If you place this file into Spring Boot's static folder, keep API_BASE as a relative path.
+    // If you host it elsewhere, change API_BASE to the full URL, e.g. "http://localhost:8080/api/game".
+    const API_BASE = "/api/game";
+    document.getElementById("apiBaseLabel").textContent = API_BASE;
+
+    const el = {
+      attempts: document.getElementById("attempts"),
+      btnStart: document.getElementById("btnStart"),
+      btnNext: document.getElementById("btnNext"),
+      btnReset: document.getElementById("btnReset"),
+      guessInput: document.getElementById("guessInput"),
+      btnGuess: document.getElementById("btnGuess"),
+      message: document.getElementById("message"),
+      round: document.getElementById("round"),
+      score: document.getElementById("score"),
+      attemptsLeft: document.getElementById("attemptsLeft"),
+    };
+
+    function setMsg(text, good=false, bad=false){
+      el.message.textContent = text;
+      el.message.classList.toggle('good', good);
+      el.message.classList.toggle('bad', bad);
+    }
+
+    function updateUI(state){
+      if(!state){
+        el.round.textContent = '–';
+        el.score.textContent = '–';
+        el.attemptsLeft.textContent = '–';
+        setMsg('Click Start Game to begin.');
+        el.btnGuess.disabled = true;
+        el.btnNext.disabled = true;
+        return;
+      }
+      el.round.textContent = state.round;
+      el.score.textContent = state.score;
+      el.attemptsLeft.textContent = state.attemptsLeft;
+      setMsg(state.message || '', /Correct/.test(state.message), /No attempts left/.test(state.message));
+
+      const outOfAttempts = state.attemptsLeft <= 0;
+      const isCorrect = /Correct/.test(state.message || '');
+      el.btnGuess.disabled = outOfAttempts || isCorrect;
+      el.btnNext.disabled = !isCorrect && !outOfAttempts; // enable Next when round ends
+    }
+
+    async function api(path, opts={}){
+      const res = await fetch(`${API_BASE}${path}`, { method: 'GET', ...opts });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      const ct = res.headers.get('content-type') || '';
+      return ct.includes('application/json') ? res.json() : res.text();
+    }
+
+    async function startGame(){
+      try{
+        const attempts = Number(el.attempts.value || 5);
+        const state = await api(`/start?maxAttempts=${attempts}`, { method:'POST' });
+        updateUI(state);
+        setMsg('Game started! Guess a number between 1 and 100.');
+        el.guessInput.focus();
+      }catch(e){ setMsg(`Failed to start game: ${e.message}`, false, true); }
+    }
+
+    async function makeGuess(){
+      const val = Number(el.guessInput.value);
+      if(!Number.isInteger(val) || val < 1 || val > 100){
+        setMsg('Enter a valid number between 1 and 100.', false, true); return;
+      }
+      try{
+        const state = await api(`/guess?number=${val}`, { method:'POST' });
+        updateUI(state);
+      }catch(e){ setMsg(`Guess failed: ${e.message}`, false, true); }
+    }
+
+    async function nextRound(){
+      try{
+        const attempts = Number(el.attempts.value || 5);
+        const state = await api(`/next-round?maxAttempts=${attempts}`, { method:'POST' });
+        updateUI(state);
+        el.guessInput.value = '';
+      }catch(e){ setMsg(`Next round failed: ${e.message}`, false, true); }
+    }
+
+    async function resetAll(){
+      // Quick way: just call /start again and reset score to 0 is not provided by API.
+      // If you later add a dedicated /reset endpoint, use that here.
+      await startGame();
+    }
+
+    // Wire up events
+    el.btnStart.addEventListener('click', startGame);
+    el.btnGuess.addEventListener('click', makeGuess);
+    el.btnNext.addEventListener('click', nextRound);
+    el.btnReset.addEventListener('click', resetAll);
+    el.guessInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') makeGuess(); });
+
+    // Try to fetch existing state on load (in case server already has one)
+    (async()=>{
+      try{ const state = await api('/state'); updateUI(state); }
+      catch{ updateUI(null); }
+    })();
+</script>
+</body>
+</html>
